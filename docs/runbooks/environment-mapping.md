@@ -20,7 +20,7 @@ Every environment record must identify:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Development | development / local | `bfvybxkjxilntjgndsrm` | `https://bfvybxkjxilntjgndsrm.supabase.co` | `HARBOR_DEV_SUPABASE_PUBLISHABLE_KEY` | localhost/approved development origins only | `HARBOR_DEV_VAPID` | `HARBOR_DEV_FCM` |
 | Staging | preview | `UNASSIGNED` | `UNASSIGNED` | `HARBOR_STAGING_SUPABASE_PUBLISHABLE_KEY` | assigned staging/preview origins only | `HARBOR_STAGING_VAPID` | `HARBOR_STAGING_FCM` |
-| Production | production | `UNASSIGNED` | `UNASSIGNED` | `HARBOR_PROD_SUPABASE_PUBLISHABLE_KEY` | production origins only | `HARBOR_PROD_VAPID` | `HARBOR_PROD_FCM` |
+| Production | production | `dyczvldzlimhzglaxusv` | `https://dyczvldzlimhzglaxusv.supabase.co` | `HARBOR_PROD_SUPABASE_PUBLISHABLE_KEY` | production origins only | `HARBOR_PROD_VAPID` | `HARBOR_PROD_FCM` |
 
 ## Hard safety rule
 
@@ -35,13 +35,13 @@ Before any production deployment, CI/release checks must fail if a production Ve
 - GitHub Actions PR CI must run against local Supabase and must not need production credentials.
 - Redirect/callback origins must be reviewed whenever a Vercel domain changes; preview origins must not silently become production-allowed origins.
 
-Staging and production remain `UNASSIGNED` until separately provisioned. Do not invent project refs or secret values to fill those cells.
+Staging remains `UNASSIGNED` until separately provisioned. Do not invent project refs or secret values to fill those cells; production's ref below is a real project, and its secret values still live only in their own stores.
 
 ## Enforced repository and release checks
 
-PR CI runs `tests/release` and `scripts/check-environment-mapping.ts`. The current
-production record may remain explicitly `UNASSIGNED`, but missing/duplicate records,
-inconsistent project URLs, and the development project in the production record fail.
+PR CI runs `tests/release` and `scripts/check-environment-mapping.ts`. A production
+record may still read `UNASSIGNED`, but missing/duplicate records, inconsistent
+project URLs, and the development project in the production record fail.
 This checks repository mapping; it does not inspect remote Vercel settings.
 
 Before any production build/deployment, run the strict check in that environment:
@@ -52,9 +52,15 @@ deno run --frozen --allow-read=docs/runbooks/environment-mapping.md --allow-env=
 
 Set `HARBOR_SUPABASE_PROJECT_REF` and `NEXT_PUBLIC_SUPABASE_URL` to the reviewed
 production backend. The strict check refuses unassigned or development configuration.
-Production is currently unassigned, so this gate intentionally blocks a production
-release. Integration into the future Parent PWA build is required when `apps/web`
-is implemented; no production deployment is enabled by this foundation change.
+
+Production was assigned on 2026-12-01 for the Google Play release: project
+`dyczvldzlimhzglaxusv`, created in `us-east-1`, separate from development. The
+Android build enforces the same pairing by build type rather than trusting this
+file — a release reads `parent-production.properties` and the production Firebase
+file, a debug build reads `parent.properties`, and neither can name the other's
+backend (`apps/parent-android/app/build.gradle.kts`). The web app's production
+Vercel environment must carry the matching `VITE_SUPABASE_URL` and publishable
+key, and only production origins in Supabase Auth.
 
 ## Bounded online acceptance preview
 

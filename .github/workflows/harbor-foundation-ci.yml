@@ -270,6 +270,9 @@ jobs:
         run: |
           deno test --frozen tests/release
           deno run --frozen --allow-read=docs/runbooks/environment-mapping.md scripts/check-environment-mapping.ts
+      - name: Run Play review reader tests
+        run: deno test --frozen --allow-read --allow-env tests/play-reviews
+
       - name: Run Edge Function tests when present
         run: |
           if [ -d tests/functions ]; then

@@ -10,6 +10,7 @@ Read this first: **parental-control apps get close review, and approval is not g
 | Requirement | What Harbor does |
 |---|---|
 | Release bundle | `gradlew :app:bundleRelease` makes the `.aab`, version name 1.0.0. Not debuggable. |
+| Separate production backend | A release reads `parent-production.properties` and `app/src/release/google-services.json` and refuses any other backend; a debug build refuses production, and a build that names neither build type produces no release at all. Neither file is in this repository. |
 | Target API | 36, which is the minimum for new apps since 31 August 2026. |
 | SMS and call log | Removed. Play allows them only for default handlers and a short list of exceptions; it lists "Family or device locator" and SMS alerts as invalid. Message alerts now come from notification access alone. |
 | Contacts | Removed. The permission was declared but never requested, so the "saved contact" flag was always false. Play restricts broad contact access from 27 January 2027 anyway. |
@@ -18,6 +19,51 @@ Read this first: **parental-control apps get close review, and approval is not g
 | Persistent notification | Shown while the phone shares its location, which setup requires. |
 | Account deletion | In the app (Settings), in the web app (Family), and at the public page below. Deleted server side by `public.delete_my_account`. |
 | Public documents | Built into the web app at every deploy: `/privacy.html`, `/terms.html`, `/account-deletion.html`. |
+
+## Bringing the production backend up
+
+Supabase project **`dyczvldzlimhzglaxusv`** ("Harbor Production", `us-east-1`) was created on 2026-12-01 and is
+recorded in [environment mapping](../runbooks/environment-mapping.md). It is empty: no schema, no functions, no
+secrets. Until these are done a release build has nothing to talk to.
+
+The migrations and functions are not applied from here on purpose. Every statement would have to pass through a
+conversation verbatim, and one mistyped character would land in the schema that holds children's locations. The
+CLI copies the reviewed files byte for byte instead.
+
+1. **Set the database password** for the new project in the Supabase dashboard, and keep it in your password
+   manager.
+2. **Link and push**, from the repository root. `db push` applies all 38 migrations in order, with the same
+   versions this repository records:
+   ```bash
+   npx supabase login
+   ```
+   ```bash
+   npx supabase link --project-ref dyczvldzlimhzglaxusv
+   ```
+   ```bash
+   npx supabase db push
+   ```
+3. **Deploy the functions** — all 44 of them:
+   ```bash
+   npx supabase functions deploy
+   ```
+4. **Set the function secrets** on the production project: the pairing pepper, the VAPID private key, and the
+   Firebase service credentials. New values, not the development ones. `npx supabase secrets list` afterwards
+   should show the same names the development project has.
+5. **A production Firebase project**, with an Android app for `dev.stmedrano.harbor.parent`. Put its
+   `google-services.json` at `apps/parent-android/app/src/release/google-services.json`, and its server
+   credentials into the Supabase secrets above.
+6. **Write `apps/parent-android/parent-production.properties`** with `environment=production`,
+   `supabaseUrl=https://dyczvldzlimhzglaxusv.supabase.co`, the production publishable key,
+   `firebaseProjectId` of the project in step 5, and `applicationId=dev.stmedrano.harbor.parent`. The build
+   refuses anything else, so a wrong value fails loudly rather than shipping.
+7. **Auth settings** on the production project: production redirect origins only, and turn on leaked-password
+   protection, which is off by default.
+8. **Vercel production**: the real domain, with `VITE_SUPABASE_URL` and the publishable key pointing at
+   production. The development alias must keep pointing at development.
+
+Then `gradlew :app:bundleRelease` produces a bundle that talks to production, and the strict check in the
+environment mapping runbook should pass.
 
 ## Only the account owner can do these
 

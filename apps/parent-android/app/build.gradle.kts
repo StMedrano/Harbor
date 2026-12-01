@@ -10,17 +10,46 @@ plugins {
     id("com.google.gms.google-services")
 }
 val ciFixture = providers.gradleProperty("parentCiFixture").orNull == "true"
-val configFile = rootProject.file(if (ciFixture) "config/ci-fixture.properties" else "parent.properties")
-require(configFile.isFile) { "Supply development parent.properties; no default live configuration." }
+/**
+ * Which backend this build talks to is decided here, by the build type, and cannot be overridden from a properties
+ * file. A release is what Google Play ships, so it reads parent-production.properties and the production Firebase
+ * file and refuses anything else; a debug build reads parent.properties and refuses production. Neither file is in
+ * this repository. environment-mapping.md holds the same pairing, and its rule that production never uses the
+ * development project is enforced below rather than trusted.
+ */
+val devSupabaseUrl = "https://bfvybxkjxilntjgndsrm.supabase.co"
+val prodSupabaseUrl = "https://dyczvldzlimhzglaxusv.supabase.co"
+val wantsRelease = gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+val harborEnvironment = if (ciFixture) "ci" else if (wantsRelease) "production" else "development"
+val configFile = rootProject.file(
+    when (harborEnvironment) {
+        "ci" -> "config/ci-fixture.properties"
+        "production" -> "parent-production.properties"
+        else -> "parent.properties"
+    }
+)
+require(configFile.isFile) { "Supply ${configFile.name} for the $harborEnvironment backend; no default live configuration." }
 val config = Properties().apply { configFile.inputStream().use { load(it) } }
-require(config.getProperty("environment") == if (ciFixture) "ci" else "development") { "Unassigned environment" }
-require(config.getProperty("supabaseUrl") == if (ciFixture) "https://parent-ci.invalid" else "https://bfvybxkjxilntjgndsrm.supabase.co") { "Wrong backend environment" }
+require(config.getProperty("environment") == harborEnvironment) { "Unassigned environment" }
+val expectedUrl = when (harborEnvironment) {
+    "ci" -> "https://parent-ci.invalid"
+    "production" -> prodSupabaseUrl
+    else -> devSupabaseUrl
+}
+require(config.getProperty("supabaseUrl") == expectedUrl) { "Wrong backend environment" }
+require(harborEnvironment != "production" || config.getProperty("supabaseUrl") != devSupabaseUrl) { "Production must never use the development project" }
 require(config.getProperty("publishableKey", "").matches(Regex("sb_publishable_[A-Za-z0-9_-]+"))) { "Use a publishable client key" }
 require(config.getProperty("applicationId") == "dev.stmedrano.harbor.parent") { "Wrong parent package" }
 val project = config.getProperty("firebaseProjectId", "")
 require(project.matches(Regex("[a-z][a-z0-9-]{4,62}")) && (if (ciFixture) project == "harbor-parent-ci" else project != "harbor-parent-ci")) { "Invalid Firebase project" }
-val firebaseFile = rootProject.file(if (ciFixture) "config/ci-fixture-google-services.json" else "app/google-services.json")
-require(firebaseFile.isFile) { "Supply matching parent Firebase Android configuration" }
+val firebaseFile = rootProject.file(
+    when (harborEnvironment) {
+        "ci" -> "config/ci-fixture-google-services.json"
+        "production" -> "app/src/release/google-services.json"
+        else -> "app/google-services.json"
+    }
+)
+require(firebaseFile.isFile) { "Supply matching parent Firebase Android configuration at ${firebaseFile.name} for $harborEnvironment" }
 val firebase = JsonSlurper().parse(firebaseFile) as Map<*, *>
 require(!firebase.containsKey("private_key") && firebase["type"] != "service_account") { "Firebase client configuration required" }
 require((firebase["project_info"] as? Map<*, *>)?.get("project_id") == project) { "Firebase project mismatch" }
@@ -88,8 +117,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
-// The CI fixture is an offline test build and must never become a release. People on Google Play see this version name.
-androidComponents.beforeVariants { variant -> variant.enable = variant.buildType == "debug" || !ciFixture }
+// The CI fixture is an offline test build and must never become a release, and a release variant exists at all only
+// when this build was configured for production, so nothing a release task can produce carries another backend.
+// "gradlew build" names neither build type, and so builds debug alone rather than a release against development.
+androidComponents.beforeVariants { variant ->
+    variant.enable = variant.buildType == "debug" || (!ciFixture && harborEnvironment == "production")
+}
+// People on Google Play see this version name.
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
     variant.outputs.forEach { it.versionName.set("1.0.0") }
 }
