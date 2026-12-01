@@ -23,17 +23,31 @@ Read this first: **parental-control apps get close review, and approval is not g
 ## Bringing the production backend up
 
 Supabase project **`dyczvldzlimhzglaxusv`** ("Harbor Production", `us-east-1`) was created on 2026-12-01 and is
-recorded in [environment mapping](../runbooks/environment-mapping.md). It is empty: no schema, no functions, no
-secrets. Until these are done a release build has nothing to talk to.
+recorded in [environment mapping](../runbooks/environment-mapping.md).
 
-The migrations and functions are not applied from here on purpose. Every statement would have to pass through a
-conversation verbatim, and one mistyped character would land in the schema that holds children's locations. The
-CLI copies the reviewed files byte for byte instead.
+### Done: the schema
 
-1. **Set the database password** for the new project in the Supabase dashboard, and keep it in your password
-   manager.
-2. **Link and push**, from the repository root. `db push` applies all 38 migrations in order, with the same
-   versions this repository records:
+All 38 migrations are applied, and the migration ledger holds the repository's own 38 versions, so `db push` has
+nothing left to do. The result was checked against development object by object rather than assumed — columns,
+constraints, indexes, policies, triggers, RLS flags, table grants, extensions and the nine cron retention jobs all
+hash identically, and the 89 functions agree too once two differences are accounted for:
+
+- **Line endings.** Development stored its function bodies with CRLF, production with LF. Cosmetic; plpgsql does
+  not see a difference.
+- **`public.delete_my_account` carries two comment lines in production that development lacks**, because
+  development was applied before those comments were added to the file. Production matches the repository; it is
+  development that is behind.
+
+Zero error-level advisors. The remaining findings are the reviewed set: 20 INFO for private tables with RLS on and
+no policies (intentional — server helpers own that access) and 3 WARN for the security-definer RPCs the apps call.
+
+### Left to do
+
+The 44 edge functions are **not** deployed, and cannot sensibly be: each deployment has to carry every file it
+imports, and `_shared/` is 121 KB that nearly all of them pull in. The CLI copies the reviewed files byte for byte.
+
+1. **Set the database password** for the project in the Supabase dashboard, and keep it in your password manager.
+2. **Deploy the functions** — all 44 of them:
    ```bash
    npx supabase login
    ```
@@ -41,25 +55,21 @@ CLI copies the reviewed files byte for byte instead.
    npx supabase link --project-ref dyczvldzlimhzglaxusv
    ```
    ```bash
-   npx supabase db push
-   ```
-3. **Deploy the functions** — all 44 of them:
-   ```bash
    npx supabase functions deploy
    ```
-4. **Set the function secrets** on the production project: the pairing pepper, the VAPID private key, and the
+3. **Set the function secrets** on the production project: the pairing pepper, the VAPID private key, and the
    Firebase service credentials. New values, not the development ones. `npx supabase secrets list` afterwards
-   should show the same names the development project has.
-5. **A production Firebase project**, with an Android app for `dev.stmedrano.harbor.parent`. Put its
+   should show the same names the development project has. Without these the functions deploy but fail at runtime.
+4. **A production Firebase project**, with an Android app for `dev.stmedrano.harbor.parent`. Put its
    `google-services.json` at `apps/parent-android/app/src/release/google-services.json`, and its server
    credentials into the Supabase secrets above.
-6. **Write `apps/parent-android/parent-production.properties`** with `environment=production`,
+5. **Write `apps/parent-android/parent-production.properties`** with `environment=production`,
    `supabaseUrl=https://dyczvldzlimhzglaxusv.supabase.co`, the production publishable key,
-   `firebaseProjectId` of the project in step 5, and `applicationId=dev.stmedrano.harbor.parent`. The build
+   `firebaseProjectId` of the project in step 4, and `applicationId=dev.stmedrano.harbor.parent`. The build
    refuses anything else, so a wrong value fails loudly rather than shipping.
-7. **Auth settings** on the production project: production redirect origins only, and turn on leaked-password
+6. **Auth settings** on the production project: production redirect origins only, and turn on leaked-password
    protection, which is off by default.
-8. **Vercel production**: the real domain, with `VITE_SUPABASE_URL` and the publishable key pointing at
+7. **Vercel production**: the real domain, with `VITE_SUPABASE_URL` and the publishable key pointing at
    production. The development alias must keep pointing at development.
 
 Then `gradlew :app:bundleRelease` produces a bundle that talks to production, and the strict check in the
