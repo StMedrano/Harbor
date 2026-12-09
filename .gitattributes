@@ -1,0 +1,8 @@
+# Shell scripts keep LF in the working copy, on Windows too. A bash script with CRLF fails on Linux
+# ("$'\r': command not found"), and scripts/cloud-setup.sh is copied out of a checkout and pasted into a
+# cloud environment that runs Ubuntu.
+*.sh text eol=lf
+
+# SQL migrations are applied to Postgres and compared against what is already there; function bodies are
+# stored verbatim, so a line ending difference shows up as a schema difference that is not one.
+*.sql text eol=lf
