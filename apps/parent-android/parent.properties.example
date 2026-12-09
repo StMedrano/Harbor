@@ -1,6 +1,20 @@
-# Copy to ignored parent.properties and supply matching public development values.
+# Copy to parent.properties (which is gitignored) to build a debug app against the development backend.
+#
+# The build checks every value and fails loudly rather than shipping a wrong one, so a typo here costs a
+# build, not a release. environment, supabaseUrl and applicationId are fixed — the build asserts these exact
+# strings; see app/build.gradle.kts. Only the two marked below are yours to fill in.
+#
+# A release build does NOT read this file. It reads parent-production.properties and refuses the development
+# backend outright. See docs/runbooks/environment-mapping.md.
+
 environment=development
-supabaseUrl=https://YOUR_DEVELOPMENT_PROJECT.supabase.co
-publishableKey=YOUR_PUBLISHABLE_KEY
-firebaseProjectId=YOUR_FIREBASE_PROJECT
+supabaseUrl=https://bfvybxkjxilntjgndsrm.supabase.co
 applicationId=dev.stmedrano.harbor.parent
+
+# From the development project in the Supabase dashboard, Project settings -> API keys. Browser-safe (the web
+# app and the APK both carry it), but kept out of the repository all the same. Must match sb_publishable_*.
+publishableKey=sb_publishable_REPLACE_ME
+
+# The development Firebase project's id. Must equal project_info.project_id in app/google-services.json, and
+# must not be harbor-parent-ci, which is the offline CI fixture's project.
+firebaseProjectId=REPLACE_ME
