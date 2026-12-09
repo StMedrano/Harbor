@@ -26,7 +26,7 @@ it, harder: Play signs what users install, and a lost upload key is a support ti
 | `harbor-dev.keystore` + `harbor-signing.properties` | `%USERPROFILE%\Downloads\` | Unrecoverable — see above |
 | `apps/parent-android/parent.properties` | In the checkout, gitignored | Rebuild from `parent.properties.example`; needs the development publishable key and Firebase project id |
 | `apps/parent-android/app/google-services.json` | In the checkout, gitignored | Download again from the development Firebase project |
-| `build-harbor-parent-dev-<version>.ps1` | `%USERPROFILE%\Downloads\` (0.28–0.37) | The build-and-distribute recipe. Already behind the app, which is at 0.39 |
+| `build-harbor-parent-dev-<version>.ps1` | `%USERPROFILE%\Downloads\` (0.28–0.37) | Nothing. Superseded by `apps/parent-android/scripts/install-on-phone.ps1`, which is in the repository, builds whichever branch you are on and takes the signing key as a parameter. These can be deleted. |
 | `%USERPROFILE%\Harbor\play-reviews\` | Outside the checkout | Nothing yet — the app is not on Play, so the archive holds only a log line |
 | Claude's project memory | `~/.claude/projects/…/memory/` | The durable part is now in `CLAUDE.md`; what is left is specific to that machine |
 

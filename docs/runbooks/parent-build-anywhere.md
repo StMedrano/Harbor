@@ -39,9 +39,15 @@ Every value except the last is written out for this family's development project
 
 ## Building
 
-- **On the PC:** `build-harbor-parent-dev-<version>.ps1`, which reads the key from
-  `Downloads\harbor-signing.properties` and refuses to build without it, so a build can never go out signed with the
-  wrong key by accident.
+- **On the PC:** `apps/parent-android/scripts/install-on-phone.ps1`, which builds the branch you are on, reads the key
+  from `Downloads\harbor-signing.properties` (or wherever `-Signing` / `HARBOR_SIGNING` points) and either installs over
+  USB or uploads with `-Distribute -Groups owner`. It says plainly when no key file is found, because the build then
+  carries that PC's debug key and a paired phone refuses it.
+
+  This replaces the per-version `build-harbor-parent-dev-<version>.ps1` helpers that lived in `Downloads`. Those
+  hardcoded one version and one branch and had to be reissued each release; the versions they knew about stop at 0.37.
+  They also left the checkout on a detached HEAD, which once sent commits off-branch and made a push a silent no-op.
+  This script checks the branch out properly and leaves it checked out.
 - **Anywhere else:** `scripts/build-parent-dev.sh`, and `scripts/build-parent-dev.sh --distribute` to upload as well.
   It needs a JDK 17 or newer (`JAVA_HOME`), the Android SDK (`ANDROID_HOME`) with platform 37 and build-tools, and,
   to upload, the Firebase CLI.

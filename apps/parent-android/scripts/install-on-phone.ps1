@@ -14,22 +14,30 @@
   Name who gets the build with -Groups (a group alias from the Firebase console) and/or -Testers (email addresses,
   comma separated), or set HARBOR_FIREBASE_GROUPS / HARBOR_FIREBASE_TESTERS once on this PC. No phone needs to be plugged in.
 
+  Signing matters more than it looks. A phone only accepts an update signed with the same key as the build it already
+  has, so every machine that builds Harbor has to use one key rather than its own debug key. -Signing names a properties
+  file, outside the checkout, holding "keystore", "alias" and "password"; the script puts those into the variables the
+  Gradle build already reads and never prints them. Without it the build still runs, but the APK installs only over
+  another unsigned-by-that-key build, and on a paired phone that costs the pairing.
+
 .EXAMPLE
   .\apps\parent-android\scripts\install-on-phone.ps1
-  .\apps\parent-android\scripts\install-on-phone.ps1 -Branch feat/checkin-alert -Serial R58M123ABC
-  .\apps\parent-android\scripts\install-on-phone.ps1 -Branch feat/checkin-alert -Distribute -Groups family-testers
-  .\apps\parent-android\scripts\install-on-phone.ps1 -Distribute -Testers "me@example.com" -ReleaseNotes "Check-in alert test"
+  .\apps\parent-android\scripts\install-on-phone.ps1 -Serial R58M123ABC
+  .\apps\parent-android\scripts\install-on-phone.ps1 -Branch feat/activity-app-control -Distribute -Groups owner
+  .\apps\parent-android\scripts\install-on-phone.ps1 -Distribute -Groups owner -ReleaseNotes "0.40: smoother theme"
 #>
 [CmdletBinding()]
 param(
-  [string]$Branch = 'feat/checkin-alert',
+  # Defaults to the branch you are on, so this never goes stale the way a hardcoded name does.
+  [string]$Branch = (& git rev-parse --abbrev-ref HEAD 2>$null),
   [string]$Serial = '',
   [switch]$NoFetch,
   [switch]$Fresh,
   [switch]$Distribute,
   [string]$Groups = $env:HARBOR_FIREBASE_GROUPS,
   [string]$Testers = $env:HARBOR_FIREBASE_TESTERS,
-  [string]$ReleaseNotes = ''
+  [string]$ReleaseNotes = '',
+  [string]$Signing = $(if ($env:HARBOR_SIGNING) { $env:HARBOR_SIGNING } else { Join-Path $env:USERPROFILE 'Downloads\harbor-signing.properties' })
 )
 $ErrorActionPreference = 'Stop'
 $package = 'dev.stmedrano.harbor.parent'
@@ -39,6 +47,7 @@ function Fail([string]$message) { Write-Host "ERROR: $message" -ForegroundColor 
 # 1. Repository
 $root = (& git rev-parse --show-toplevel 2>$null)
 if (-not $root) { Fail 'Run this inside your Harbor git checkout.' }
+if (-not $Branch -or $Branch -eq 'HEAD') { Fail 'Cannot tell which branch to build: HEAD is detached. Pass -Branch <name>.' }
 $app = Join-Path $root 'apps\parent-android'
 if (-not (Test-Path $app)) { Fail "Cannot find $app" }
 Set-Location $root
@@ -93,10 +102,31 @@ else { Fail "More than one device is connected ($($ready -join ', ')). Pass -Ser
 Write-Host "Installing to $Serial" -ForegroundColor Cyan
 }
 
-# 5. Build
+# 4b. Signing, so the APK installs over the build already on a phone (never printed)
+if (Test-Path $Signing) {
+  $key = @{}
+  Get-Content $Signing | Where-Object { $_ -match '^\s*[^#].*=' } | ForEach-Object {
+    $name, $value = $_ -split '=', 2
+    $key[$name.Trim()] = $value.Trim()
+  }
+  foreach ($needed in 'keystore', 'alias', 'password') {
+    if (-not $key[$needed]) { Fail "$Signing has no '$needed' line." }
+  }
+  if (-not (Test-Path $key.keystore)) { Fail "The signing key named in $Signing is not at $($key.keystore)." }
+  $env:HARBOR_KEYSTORE = $key.keystore
+  $env:HARBOR_KEYSTORE_PASSWORD = $key.password
+  $env:HARBOR_KEY_ALIAS = $key.alias
+  Write-Host "Signing with the shared key at $($key.keystore)" -ForegroundColor Cyan
+} else {
+  Write-Host "No signing key file at $Signing, so this build is signed with this PC's own debug key." -ForegroundColor Yellow
+  Write-Host "A phone that already has Harbor will refuse it as an update, and -Fresh would cost that phone its pairing." -ForegroundColor Yellow
+  Write-Host "Point -Signing at the properties file, or set HARBOR_SIGNING once on this PC." -ForegroundColor Yellow
+}
+
+# 5. Build. The same strict dependency verification CI uses, so a tampered dependency fails here too.
 Push-Location $app
 try {
-  & .\gradlew.bat --no-daemon assembleDebug
+  & .\gradlew.bat --no-daemon --dependency-verification=strict assembleDebug
   if ($LASTEXITCODE) { Fail 'Gradle build failed. The error is above.' }
 } finally { Pop-Location }
 $apk = Get-ChildItem (Join-Path $app 'app\build\outputs\apk\debug') -Filter '*.apk' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -116,6 +146,12 @@ if ($Distribute) {
 # 6b. Install and open
 if ($Fresh) { & $adb -s $Serial uninstall $package | Out-Null; Write-Host 'Removed the old install (-Fresh). The phone will need setting up again.' -ForegroundColor Yellow }
 & $adb -s $Serial install -r $apk.FullName
-if ($LASTEXITCODE) { Fail 'Install failed. If it says signatures do not match, run again with -Fresh.' }
+if ($LASTEXITCODE) {
+  Fail @'
+Install failed. If it says the signatures do not match, the APK was signed with a different key than the build on
+the phone: point -Signing at the shared key file and build again. Only use -Fresh as a last resort, because it
+uninstalls Harbor and the phone loses its pairing.
+'@
+}
 & $adb -s $Serial shell monkey -p $package -c android.intent.category.LAUNCHER 1 | Out-Null
 Write-Host "Done. Installed $($apk.Name) from $Branch and opened Harbor." -ForegroundColor Green
