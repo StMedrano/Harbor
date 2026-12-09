@@ -26,7 +26,11 @@ suites that would use them run against fixtures.
 
 ## What works
 
-- The web app: `npm ci` then `npm test` (63 tests), `npm run build`, and the dev server with a preview.
+- The web app: `npm ci` then `npm test` (63 tests), `npm run build`, and the dev server with a preview. None
+  of it needs a local `.env`: the deployed build takes `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from
+  the Vercel project. The public VAPID key is not a build variable at all — the browser fetches it from
+  `harbor-web/vapid-public-key` at runtime, so it cannot drift from the key the backend signs pushes with.
+  Setting `VITE_VAPID_PUBLIC_KEY` overrides that fetch and pins a copy; leave it empty.
 - The Deno suites: `tests/release` (3), `tests/play-reviews` (13) and `tests/functions` (204), plus
   `scripts/check-environment-mapping.ts`. The functions suite is worth running in a cloud session precisely
   because it cannot finish on the Windows machine this was built on, where Deno's npm cache lives under a
