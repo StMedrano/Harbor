@@ -27,15 +27,18 @@ suites that would use them run against fixtures.
 ## What works
 
 - The web app: `npm ci` then `npm test` (63 tests), `npm run build`, and the dev server with a preview.
-- The Deno suites: `tests/release` (3), `tests/play-reviews` (13) and `tests/functions` (58). The last one
-  is worth running in a cloud session precisely because it cannot finish on the Windows machine this was
-  built on, where Deno's npm cache lives under a sandboxed `AppData\Local\Packages\Claude_*` path and the
-  run stops at "Loading unprepared module".
+- The Deno suites: `tests/release` (3), `tests/play-reviews` (13) and `tests/functions` (204), plus
+  `scripts/check-environment-mapping.ts`. The functions suite is worth running in a cloud session precisely
+  because it cannot finish on the Windows machine this was built on, where Deno's npm cache lives under a
+  sandboxed `AppData\Local\Packages\Claude_*` path and the run stops at "Loading unprepared module" after
+  58 tests — leaving 146 of them unrun anywhere but CI and a cloud session.
 - Migrations, documentation, review of the Android and function sources, and anything git — branches,
   commits, pull requests. `gh api` works; `gh pr` and `gh issue` do not, because the GitHub proxy rejects
   GraphQL.
-- Supabase work, if the Supabase connector is enabled for the session. That is a Claude-side connector
-  rather than anything in this repository, so check it is there before relying on it.
+- Supabase and Vercel through their connectors. The Supabase connector reaches both backends
+  (`bfvybxkjxilntjgndsrm` development, `dyczvldzlimhzglaxusv` production); the Vercel connector reaches the
+  `harbor` project. Both are Claude-side connectors rather than anything in this repository, so check they
+  are enabled for the session before relying on them.
 
 ## What does not
 
@@ -46,6 +49,11 @@ suites that would use them run against fixtures.
   `HARBOR_CLOUD_ANDROID=1` inline in the script, not in the environment's variables, since those are read
   after it runs. Usually not worth it: CI runs the full 553-test suite with the fixture on every push.
 - **The emulator and on-device tests.** Nothing in a cloud VM replaces a phone or an AVD.
+- **A local Supabase stack.** The VM has no Docker daemon — the `docker` binary is present but
+  `/var/run/docker.sock` is not — and no `supabase` CLI, so `supabase start`, `db lint`, `test db` and the
+  suites that reach Postgres on `127.0.0.1:54322` (`tests/integration/`, `tests/end-to-end/`) stay in
+  GitHub Actions. Nothing here needs a database on the VM: a cloud session reaches both backends through
+  the Supabase connector, so this is not a gap to close.
 - **The Play review watcher.** It is a Windows scheduled task reading a key from the profile root of one
   machine; see `tools/play-reviews/README.md`. Moving it to a cloud scheduled task would mean storing that
   key as a network secret on the environment, which has not been done.

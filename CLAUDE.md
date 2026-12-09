@@ -52,9 +52,10 @@ deno test --frozen --allow-read --allow-env tests/play-reviews
 deno test --frozen --allow-env=ECE_KEYLOG,SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY tests/functions
 ```
 
-That last one passes its 58 tests and then stops with "Loading unprepared module" for
-`@supabase/supabase-js` **on this Windows machine only** — Deno's npm cache sits under a sandboxed
-`AppData\Local\Packages\Claude_*` path there. CI and a Linux cloud session run it clean.
+That last one has 204 tests. **On this Windows machine only** it stops after 58 of them with "Loading
+unprepared module" for `@supabase/supabase-js` — Deno's npm cache sits under a sandboxed
+`AppData\Local\Packages\Claude_*` path there, so 146 of the 204 never run. CI and a Linux cloud session
+run the whole suite clean.
 
 The Android unit tests need the CI fixture flag, which points the build at a fake backend
 (`config/ci-fixture.properties`). Without it, five test classes fail against the real development URL and
