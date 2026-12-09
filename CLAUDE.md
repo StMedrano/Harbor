@@ -82,3 +82,5 @@ readable by anyone who uses the environment, so they are not a place for any of 
 - Comments explain why, not what. The repository's prose voice is plain and specific — match it.
 - Retention is a `private.harbor_purge_*()` function on a `cron.schedule` at about 3 AM UTC, one per feature.
 - `docs/runbooks/cloud-sessions.md` says what a Claude Code cloud session can and cannot do here.
+- `docs/runbooks/new-machine.md` lists the six files that live outside version control, and which one of
+  them cannot be regenerated.
