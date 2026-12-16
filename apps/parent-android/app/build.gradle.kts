@@ -8,6 +8,8 @@ plugins {
     id("com.google.gms.google-services")
 }
 val ciFixture = providers.gradleProperty("parentCiFixture").orNull == "true"
+val ciUpgrade = providers.gradleProperty("parentCiUpgrade").orNull == "true"
+require(!ciUpgrade || ciFixture) { "The upgrade version is reserved for the offline CI fixture." }
 val configFile = rootProject.file(if (ciFixture) "config/ci-fixture.properties" else "parent.properties")
 require(configFile.isFile) { "Supply development parent.properties; no default live configuration." }
 val config = Properties().apply { configFile.inputStream().use { load(it) } }
@@ -37,7 +39,7 @@ android {
         buildConfigField("boolean", "CI_FIXTURE", ciFixture.toString())
         buildConfigField("String", "SUPABASE_URL", "\"${config.getProperty("supabaseUrl")}\"")
         buildConfigField("String", "PUBLISHABLE_KEY", "\"${config.getProperty("publishableKey")}\"")
-        versionCode = 19
+        versionCode = 19 + if (ciUpgrade) 1 else 0
         versionName = "0.19-development"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
