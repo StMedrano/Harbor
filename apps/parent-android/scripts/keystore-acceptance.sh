@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 api="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+[[ "${GITHUB_ACTIONS:-}" == true ]]
+[[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" == 1 ]]
 [[ "$api" == 29 || "$api" == 36 ]]
 mkdir -p keystore-evidence
 ./gradlew -PparentCiFixture=true --no-daemon --dependency-verification=strict assembleDebug assembleDebugAndroidTest 2>&1 | tee keystore-evidence/gradle.log
@@ -13,8 +15,22 @@ run_test() {
     dev.stmedrano.harbor.parent.test/androidx.test.runner.AndroidJUnitRunner | tee "keystore-evidence/$method.log"
   grep -F 'OK (1 test)' "keystore-evidence/$method.log"
 }
+installed_version() {
+  adb shell dumpsys package dev.stmedrano.harbor.parent | tr -d '\r' |
+    awk '/versionCode=/ && !found { split($1, parts, "="); version = parts[2]; found = 1 } END { if (!found) exit 1; print version }'
+}
+baseline_version="$(installed_version)"
 run_test seedColdStart
 adb shell am force-stop dev.stmedrano.harbor.parent
+# Same source and runner-generated debug signer, higher CI-only version.
+# This does not verify an installed device's release signer or a historical APK.
+./gradlew -PparentCiFixture=true -PparentCiUpgrade=true --no-daemon --dependency-verification=strict assembleDebug 2>&1 |
+  tee keystore-evidence/gradle-install-over.log
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+candidate_version="$(installed_version)"
+[[ "$baseline_version" =~ ^[0-9]+$ && "$candidate_version" =~ ^[0-9]+$ ]]
+[[ "$candidate_version" -eq "$((baseline_version + 1))" ]]
+printf 'Fixture version %s -> %s; verifying retained encrypted data\n' "$baseline_version" "$candidate_version"
 run_test restoreColdStart
 run_test keyLossClearsCiphertextAndAllowsFreshSignIn
 run_test callbackIsScrubbedBeforeActivityCanAcceptIt
